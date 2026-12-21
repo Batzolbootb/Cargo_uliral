@@ -2,7 +2,7 @@
 library;
 
 /// TODO(оюутан): өөрийн оюутны кодоор солино. Тариф сүүлийн цифрээс бодогдоно.
-const studentCode = '00000000';
+const studentCode = '23B1NUM2025';
 
 /// 1 кг-ийн тариф (₮) = 2500 + 100 × (оюутны кодын сүүлийн цифр).
 final int tariffPerKg = tariffForCode(studentCode);
