@@ -1,9 +1,9 @@
 import 'dart:convert';
-import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show compute;
 
 /// Нууц үгийг PBKDF2-HMAC-SHA256-аар hash хийнэ.
 ///
@@ -16,6 +16,7 @@ class PasswordHasher {
   final int iterations;
 
   /// true бол тусдаа isolate-д бодно — UI гацахгүй. Widget тестэд false.
+  /// Хөтөч дээр isolate байхгүй тул compute үндсэн thread дээр ажиллуулна.
   final bool background;
 
   Future<String> hash(String password) async {
@@ -34,12 +35,14 @@ class PasswordHasher {
 
   Future<Uint8List> _derive(String password, Uint8List salt, int rounds) async =>
       background
-          ? Isolate.run(() => _pbkdf2(password, salt, rounds))
-          : _pbkdf2(password, salt, rounds);
+          ? compute(_pbkdf2, (password, salt, rounds))
+          : _pbkdf2((password, salt, rounds));
 }
 
 /// PBKDF2-ийн эхний блок (32 байт) — SHA-256-ийн урттай тэнцүү тул хангалттай.
-Uint8List _pbkdf2(String password, Uint8List salt, int rounds) {
+/// compute нэг л аргумент дамжуулдаг тул record авна.
+Uint8List _pbkdf2((String, Uint8List, int) args) {
+  final (password, salt, rounds) = args;
   final hmac = Hmac(sha256, utf8.encode(password));
   var block = hmac.convert([...salt, 0, 0, 0, 1]).bytes;
   final result = Uint8List.fromList(block);

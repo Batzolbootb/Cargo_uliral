@@ -1,6 +1,16 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
-void main() => runApp(const KargoApp());
+import 'data/local/app_database.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // sqflite хөтөч дээр ажилладаггүй тул Chrome-д SQLite-ийн WebAssembly хувилбарыг
+  // (web/sqlite3.wasm, өгөгдөл IndexedDB-д) ашиглана. Android-д null → анхдагч sqflite.
+  await openAppDatabase(factory: kIsWeb ? databaseFactoryFfiWeb : null);
+  runApp(const KargoApp());
+}
 
 /// Түр нүүр. Нэвтрэх дэлгэц, router дараагийн алхамд нэмэгдэнэ.
 class KargoApp extends StatelessWidget {

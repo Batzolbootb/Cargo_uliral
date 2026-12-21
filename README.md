@@ -6,10 +6,14 @@
 
 ```bash
 flutter pub get
-flutter run
+flutter run -d chrome --web-port 5000   # хөтөч дээр
+flutter run                             # Android утас, эмулятор дээр
 flutter analyze
 flutter test
 ```
+
+Chrome-д `--web-port 5000`-ыг заавал өгнө. Хөтөч өгөгдлийг хаяг (порт) тус бүрд тусад нь
+хадгалдаг тул порт солигдвол өмнөх бүртгэл, ачаа харагдахгүй.
 
 ## Админы туршилтын бүртгэл
 
@@ -20,6 +24,15 @@ flutter test
 - Системийн дүрэм (`lib/core/`): үнэ ба тариф, төлөвийн шилжилт, validator, эрхийн шалгалт
 - Модель (`lib/models/`)
 - SQLite схем, туршилтын админ (`lib/data/local/app_database.dart`)
+
+## Нэмэлт сангууд
+
+| Сан | Шалтгаан |
+|---|---|
+| `sqflite_common_ffi_web` | `sqflite` хөтөч дээр ажилладаггүй. SQLite-ийн WebAssembly хувилбар, өгөгдөл IndexedDB-д |
+| `crypto` | Нууц үгийн PBKDF2 hash-д хэрэгтэй HMAC-SHA256 |
+
+`web/sqlite3.wasm`, `web/sqflite_sw.js`-ийг `dart run sqflite_common_ffi_web:setup` үүсгэсэн.
 
 ## AI хэрэгслийн ашиглалт
 
