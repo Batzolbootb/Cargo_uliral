@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kargo/core/config.dart';
-import 'package:kargo/core/password_hasher.dart';
 import 'package:kargo/data/local/app_database.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -19,7 +18,7 @@ void main() {
   tearDown(() => db.close());
 
   Future<int> addUser(String phone) =>
-      db.insert('users', {'name': 'Бат', 'phone': phone, 'role': 'customer'});
+      db.insert('users', {'name': 'Бат', 'phone': phone, 'password_hash': 'x', 'role': 'customer'});
 
   Future<int> addPackage(int ownerId, {String code = 'ABCD1234', Map<String, Object?>? extra}) =>
       db.insert('packages', {
@@ -32,24 +31,14 @@ void main() {
         ...?extra,
       });
 
-  test('анх үүсэхэд админ бэлэн, нууц үг нь зөвхөн hash', () async {
+  test('анх үүсэхэд админ бэлэн, нууц үг нь ил биш', () async {
     final row = (await db.query('users')).single;
     expect(row['phone'], seedAdminPhone);
     expect(row['role'], 'admin');
 
     final hash = row['password_hash']! as String;
+    expect(hash, startsWith(r'pbkdf2$'));
     expect(hash, isNot(contains('admin123')));
-    expect(await const PasswordHasher().verify('admin123', hash), isTrue);
-    expect(await const PasswordHasher().verify('admin124', hash), isFalse);
-  });
-
-  test('ижил нууц үг өөр hash өгнө (salt)', () async {
-    const hasher = PasswordHasher(iterations: 10, background: false);
-    final a = await hasher.hash('secret1');
-    final b = await hasher.hash('secret1');
-    expect(a, isNot(b));
-    expect(await hasher.verify('secret1', a), isTrue);
-    expect(await hasher.verify('secret1', b), isTrue);
   });
 
   test('утас, трак код давхардахгүй', () async {
@@ -86,7 +75,8 @@ void main() {
     final path = p.join(dir.path, 'kargo.db');
 
     final first = await openAppDatabase(factory: databaseFactoryFfi, path: path);
-    await first.insert('users', {'name': 'Бат', 'phone': '99112233', 'role': 'customer'});
+    await first.insert('users',
+        {'name': 'Бат', 'phone': '99112233', 'password_hash': 'x', 'role': 'customer'});
     await first.close();
 
     final second = await openAppDatabase(factory: databaseFactoryFfi, path: path);

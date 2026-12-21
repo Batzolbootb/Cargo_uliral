@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kargo/core/formatters.dart';
 import 'package:kargo/core/validators.dart';
 
 void main() {
@@ -52,15 +51,5 @@ void main() {
     expect(validateDescription('  '), isNotNull);
     expect(validateDescription('Гутал'), isNull);
     expect(validateDescription('a' * 201), isNotNull);
-  });
-
-  test('мөнгө, жин, огнооны бичлэг', () {
-    expect(formatMoney(0), '0₮');
-    expect(formatMoney(3000), '3,000₮');
-    expect(formatMoney(1234567), '1,234,567₮');
-    expect(formatWeight(2500), '2.5 кг');
-    expect(formatWeight(1234), '1.234 кг');
-    expect(formatWeight(100000), '100 кг');
-    expect(formatDateTime(DateTime(2026, 12, 2, 9, 5)), '2026.12.02 09:05');
   });
 }

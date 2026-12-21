@@ -1,11 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Release build-д Firebase-тэй холбогдоход заавал хэрэгтэй. -->
-    <uses-permission android:name="android.permission.INTERNET" />
-    <!-- allowBackup=false: Keystore-ийн түлхүүр нөөцлөгддөггүй тул сэргээсэн
-         апп хуучин session-оо тайлж чадахгүй болохоос сэргийлнэ. -->
     <application
         android:label="Карго"
-        android:allowBackup="false"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -28,14 +23,6 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
-            </intent-filter>
-            <!-- kargo://app/<зам> холбоос. Router-ийн хамгаалалтыг шалгахад:
-                 adb shell am start -a android.intent.action.VIEW -d "kargo://app/admin" -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW"/>
-                <category android:name="android.intent.category.DEFAULT"/>
-                <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="kargo" android:host="app"/>
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

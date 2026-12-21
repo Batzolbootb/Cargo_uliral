@@ -30,7 +30,6 @@ Chrome-д `--web-port 5000`-ыг заавал өгнө. Хөтөч өгөгдл�
 | Сан | Шалтгаан |
 |---|---|
 | `sqflite_common_ffi_web` | `sqflite` хөтөч дээр ажилладаггүй. SQLite-ийн WebAssembly хувилбар, өгөгдөл IndexedDB-д |
-| `crypto` | Нууц үгийн PBKDF2 hash-д хэрэгтэй HMAC-SHA256 |
 
 `web/sqlite3.wasm`, `web/sqflite_sw.js`-ийг `dart run sqflite_common_ffi_web:setup` үүсгэсэн.
 

@@ -12,7 +12,7 @@ Future<void> main() async {
   runApp(const KargoApp());
 }
 
-/// Түр нүүр. Нэвтрэх дэлгэц, router дараагийн алхамд нэмэгдэнэ.
+/// Түр нүүр.
 class KargoApp extends StatelessWidget {
   const KargoApp({super.key});
 

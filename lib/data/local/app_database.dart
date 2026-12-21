@@ -29,16 +29,14 @@ Future<void> _create(Database db, int version) async {
   final roles = UserRole.values.map((r) => "'${r.name}'").join(', ');
   final statuses = PackageStatus.values.map((s) => "'${s.name}'").join(', ');
 
-  // password_hash null — өөр төхөөрөмжид бүртгүүлсэн эзэн: энд нэвтэрч
-  // байгаагүй тул нууц үгийн hash нь байхгүй. cloud_uid — Firebase-ийн uid.
+  // Нууц үгийг ил текстээр биш, зөвхөн hash-аар нь хадгална.
   await db.execute('''
     CREATE TABLE users(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       phone TEXT NOT NULL UNIQUE,
-      password_hash TEXT,
-      role TEXT NOT NULL CHECK (role IN ($roles)),
-      cloud_uid TEXT UNIQUE
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL CHECK (role IN ($roles))
     )''');
 
   // Жин граммаар, үнэ төгрөгөөр, огноо epoch миллисекундээр — бүгд бүхэл тоо.

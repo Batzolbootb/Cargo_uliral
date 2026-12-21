@@ -1,5 +1,4 @@
-// Эрхийн шалгалт — нэг газар. UI товчоо нуухад, repository үйлдлийг
-// гүйцэтгэхийн өмнө ижил функцийг ашиглана.
+// Эрхийн шалгалт — нэг газар.
 
 import '../models/app_user.dart';
 import '../models/cargo_package.dart';

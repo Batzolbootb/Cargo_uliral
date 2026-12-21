@@ -16,7 +16,7 @@ const minPrice = 3000;
 const maxWeightGrams = 1000 * 1000;
 
 /// Өгөгдлийн сан анх үүсэхэд нэмэгдэх туршилтын админ. Нууц үг нь README-д;
-/// кодод зөвхөн hash нь байна (PasswordHasher-ийн форматаар).
+/// кодод зөвхөн PBKDF2 hash нь байна: `pbkdf2$давталт$salt$hash`.
 const seedAdminName = 'Карго админ';
 const seedAdminPhone = '99000000';
 const seedAdminPasswordHash =
