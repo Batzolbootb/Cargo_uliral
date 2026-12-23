@@ -2,30 +2,21 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
+import 'app.dart';
+import 'data/auth_repository.dart';
 import 'data/local/app_database.dart';
+import 'data/local/session_storage.dart';
+import 'data/local/user_dao.dart';
+import 'providers/auth_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // sqflite хөтөч дээр ажилладаггүй тул Chrome-д SQLite-ийн WebAssembly хувилбарыг
   // (web/sqlite3.wasm, өгөгдөл IndexedDB-д) ашиглана. Android-д null → анхдагч sqflite.
-  await openAppDatabase(factory: kIsWeb ? databaseFactoryFfiWeb : null);
-  runApp(const KargoApp());
-}
+  final db = await openAppDatabase(factory: kIsWeb ? databaseFactoryFfiWeb : null);
 
-/// Түр нүүр.
-class KargoApp extends StatelessWidget {
-  const KargoApp({super.key});
+  final auth = AuthProvider(AuthRepository(UserDao(db), const SecureSessionStorage()));
+  await auth.restore();
 
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Карго',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: Colors.teal),
-      home: Scaffold(
-        appBar: AppBar(title: const Text('Карго')),
-        body: const Center(child: Text('Удахгүй')),
-      ),
-    );
-  }
+  runApp(KargoApp(auth: auth));
 }
