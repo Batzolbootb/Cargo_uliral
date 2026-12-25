@@ -2,15 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import 'data/package_repository.dart';
 import 'providers/auth_provider.dart';
 import 'router.dart';
 
 class KargoApp extends StatefulWidget {
   /// [auth]-ийг main()-д үүсгэж session-ийг нь сэргээсний дараа дамжуулна:
   /// ингэвэл нэвтэрсэн хэрэглэгчид нэвтрэх дэлгэц анивчихгүй.
-  const KargoApp({super.key, required this.auth});
+  const KargoApp({super.key, required this.auth, required this.packages});
 
   final AuthProvider auth;
+  final PackageRepository packages;
 
   @override
   State<KargoApp> createState() => _KargoAppState();
@@ -27,8 +29,12 @@ class _KargoAppState extends State<KargoApp> {
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider.value(
-      value: widget.auth,
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: widget.auth),
+        // Repository өөрчлөгддөггүй тул энгийн Provider.
+        Provider.value(value: widget.packages),
+      ],
       child: MaterialApp.router(
         title: 'Карго',
         debugShowCheckedModeBanner: false,

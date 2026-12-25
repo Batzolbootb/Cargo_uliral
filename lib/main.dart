@@ -5,8 +5,10 @@ import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 import 'app.dart';
 import 'data/auth_repository.dart';
 import 'data/local/app_database.dart';
+import 'data/local/package_dao.dart';
 import 'data/local/session_storage.dart';
 import 'data/local/user_dao.dart';
+import 'data/package_repository.dart';
 import 'providers/auth_provider.dart';
 
 Future<void> main() async {
@@ -18,5 +20,5 @@ Future<void> main() async {
   final auth = AuthProvider(AuthRepository(UserDao(db), const SecureSessionStorage()));
   await auth.restore();
 
-  runApp(KargoApp(auth: auth));
+  runApp(KargoApp(auth: auth, packages: PackageRepository(PackageDao(db))));
 }
