@@ -6,10 +6,18 @@ import 'status_chip.dart';
 
 /// Жагсаалтын нэг мөр: трак код, тайлбар, төлөв, үнэ.
 class PackageCard extends StatelessWidget {
-  const PackageCard({super.key, required this.package, required this.onTap});
+  const PackageCard({
+    super.key,
+    required this.package,
+    required this.onTap,
+    this.showOwner = false,
+  });
 
   final CargoPackage package;
   final VoidCallback onTap;
+
+  /// Админы жагсаалтад эзний нэр, утас нэмж харуулна.
+  final bool showOwner;
 
   @override
   Widget build(BuildContext context) {
@@ -43,6 +51,13 @@ class PackageCard extends StatelessWidget {
                 style: theme.textTheme.bodyMedium
                     ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
+              if (showOwner) ...[
+                const SizedBox(height: 2),
+                Text(
+                  '${package.ownerName} · ${package.ownerPhone}',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
               const SizedBox(height: 8),
               StatusChip(package.status),
             ],

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/formatters.dart';
 import '../../core/permissions.dart';
 import '../../data/package_repository.dart';
 import '../../models/app_user.dart';
@@ -12,8 +11,8 @@ import '../../providers/auth_provider.dart';
 import '../../providers/customer_packages_provider.dart';
 import '../../providers/load_state.dart';
 import '../../providers/package_detail_provider.dart';
+import '../../widgets/package_info_card.dart';
 import '../../widgets/state_views.dart';
-import '../../widgets/status_chip.dart';
 import '../../widgets/status_timeline.dart';
 
 /// Ачааны жин, үнэ, төлөв тус бүрт орсон огноо. «Бүртгүүлсэн» үед засах, устгах.
@@ -55,39 +54,7 @@ class _Details extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(child: Text(package.trackCode, style: theme.textTheme.titleLarge)),
-                    StatusChip(package.status),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(package.description),
-                const Divider(height: 24),
-                _InfoRow(
-                  'Жин',
-                  switch (package.weightGrams) {
-                    final grams? => formatWeight(grams),
-                    null => 'Жинлээгүй',
-                  },
-                ),
-                _InfoRow(
-                  'Үнэ',
-                  switch (package.price) {
-                    final price? => formatMoney(price),
-                    null => 'Жинлэсний дараа бодогдоно',
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
+        PackageInfoCard(package),
         const SizedBox(height: 16),
         Text('Төлөвийн түүх', style: theme.textTheme.titleMedium),
         StatusTimeline(history: details.history),
@@ -164,29 +131,5 @@ class _Details extends StatelessWidget {
     final error = await packages.delete(package.id);
     messenger.showSnackBar(SnackBar(content: Text(error ?? 'Ачаа устгагдлаа')));
     if (error == null) router.pop();
-  }
-}
-
-class _InfoRow extends StatelessWidget {
-  const _InfoRow(this.label, this.value);
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 64,
-            child: Text(label, style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
-          ),
-          Expanded(child: Text(value, style: theme.textTheme.titleSmall)),
-        ],
-      ),
-    );
   }
 }

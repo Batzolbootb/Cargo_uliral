@@ -8,10 +8,11 @@ String formatMoney(int amount) {
 }
 
 /// 2500 г → «2.5 кг»
-String formatWeight(int grams) {
-  final text = (grams / 1000).toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
-  return '$text кг';
-}
+String formatWeight(int grams) => '${formatKg(grams)} кг';
+
+/// 2500 г → «2.5» (жингийн талбарт)
+String formatKg(int grams) =>
+    (grams / 1000).toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
 
 /// «2026.12.22 09:05»
 String formatDateTime(DateTime date) {

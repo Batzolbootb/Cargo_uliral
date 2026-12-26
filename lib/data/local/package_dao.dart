@@ -26,6 +26,33 @@ class PackageDao {
     return rows.map(CargoPackage.fromMap).toList();
   }
 
+  /// Бүх ачаа (админ). [query] нь трак код эсвэл эзний утасны аль нэг хэсэг,
+  /// [status] null бол бүх төлөв. instr() нь LIKE-аас ялгаатай нь `%`, `_`-г
+  /// тусгай тэмдэгт гэж үздэггүй.
+  Future<List<CargoPackage>> search({String query = '', PackageStatus? status}) async {
+    final conditions = [
+      if (query.isNotEmpty) '(instr(p.track_code, ?) > 0 OR instr(u.phone, ?) > 0)',
+      if (status != null) 'p.status = ?',
+    ];
+    final where = conditions.isEmpty ? '' : 'WHERE ${conditions.join(' AND ')}';
+    final rows = await _db.rawQuery(
+      '$_select $where ORDER BY p.created_at DESC, p.id DESC',
+      [
+        if (query.isNotEmpty) ...[query, query],
+        if (status != null) status.name,
+      ],
+    );
+    return rows.map(CargoPackage.fromMap).toList();
+  }
+
+  /// Төлөв тус бүрийн ачааны тоо. GROUP BY хоосон төлвийг буцаадаггүй тул 0-ээр нөхнө.
+  Future<Map<PackageStatus, int>> countByStatus() async {
+    final rows =
+        await _db.rawQuery('SELECT status, COUNT(*) AS total FROM packages GROUP BY status');
+    final totals = {for (final row in rows) row['status']: row['total']! as int};
+    return {for (final status in PackageStatus.values) status: totals[status.name] ?? 0};
+  }
+
   Future<CargoPackage?> byId(int id) async {
     final rows = await _db.rawQuery('$_select WHERE p.id = ?', [id]);
     return rows.isEmpty ? null : CargoPackage.fromMap(rows.first);
@@ -98,6 +125,49 @@ class PackageDao {
     );
     if (deleted == 0) throw const StaleStatusException();
   }
+
+  /// Жин ба үнийг хамт бичнэ. Зөвхөн «Агуулахад ирсэн» төлөвт.
+  Future<void> updateWeight(
+    int id, {
+    required int weightGrams,
+    required int price,
+    required DateTime at,
+  }) async {
+    final changed = await _db.update(
+      'packages',
+      {
+        'weight_grams': weightGrams,
+        'price': price,
+        'updated_at': at.millisecondsSinceEpoch,
+      },
+      where: 'id = ? AND status = ?',
+      whereArgs: [id, PackageStatus.arrived.name],
+    );
+    if (changed == 0) throw const StaleStatusException();
+  }
+
+  /// Шинэ төлөв ба түүхийн мөрийг НЭГ transaction-д бичнэ: төлөв солигдсон мөртөө
+  /// түүхгүй үлдэх боломжгүй. `AND status = ?` нь [from] хэвээр эсэхийг шалгана.
+  Future<void> updateStatus(
+    int id, {
+    required PackageStatus from,
+    required PackageStatus to,
+    required DateTime at,
+  }) =>
+      _db.transaction((txn) async {
+        final changed = await txn.update(
+          'packages',
+          {'status': to.name, 'updated_at': at.millisecondsSinceEpoch},
+          where: 'id = ? AND status = ?',
+          whereArgs: [id, from.name],
+        );
+        if (changed == 0) throw const StaleStatusException();
+        await txn.insert('status_history', {
+          'package_id': id,
+          'status': to.name,
+          'changed_at': at.millisecondsSinceEpoch,
+        });
+      });
 
   /// track_code-ийн UNIQUE зөрчлийг хэрэглэгчид ойлгомжтой алдаа болгоно.
   Future<T> _uniqueTrackCode<T>(Future<T> Function() action) async {

@@ -1,13 +1,15 @@
-import 'package:flutter/foundation.dart' show ValueKey;
+import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'data/package_repository.dart';
 import 'models/app_user.dart';
+import 'providers/admin_packages_provider.dart';
 import 'providers/auth_provider.dart';
 import 'providers/customer_packages_provider.dart';
 import 'providers/package_detail_provider.dart';
 import 'screens/admin/admin_home_screen.dart';
+import 'screens/admin/admin_package_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/register_screen.dart';
 import 'screens/customer/customer_home_screen.dart';
@@ -19,7 +21,8 @@ import 'screens/customer/package_form_screen.dart';
 ///   /packages/new       ачаа нэмэх                │ хэрэглэгчийн хэсэг
 ///   /packages/:id       дэлгэрэнгүй, түүх         │ (ShellRoute)
 ///   /packages/:id/edit  засах                     ┘
-///   /admin              админы нүүр (/admin/... бүгд админых)
+///   /admin              админы нүүр               ┐ админы хэсэг (ShellRoute);
+///   /admin/packages/:id жин, төлөв, түүх          ┘ /admin/... бүгд админых
 GoRouter createRouter(AuthProvider auth) => GoRouter(
       initialLocation: homeOf(auth.user),
       refreshListenable: auth,
@@ -45,18 +48,10 @@ GoRouter createRouter(AuthProvider auth) => GoRouter(
                   path: 'packages/new',
                   builder: (context, state) => const PackageFormScreen(),
                 ),
-                // go_router хуудсыг загвараар нь (`packages/:id`) таньдаг тул хаягаар
-                // өөр id руу шилжихэд хуудас дахин ашиглагдана. key: id солигдвол
-                // provider, формын State шинээр үүснэ — хуучин ачаа харагдахгүй.
                 GoRoute(
                   path: 'packages/:id',
-                  builder: (context, state) => ChangeNotifierProvider(
-                    key: ValueKey(_idOf(state)),
-                    create: (context) => PackageDetailProvider(
-                        context.read<PackageRepository>(), auth.user!, _idOf(state))
-                      ..load(),
-                    child: const PackageDetailScreen(),
-                  ),
+                  builder: (context, state) =>
+                      _withDetail(auth, state, const PackageDetailScreen()),
                   routes: [
                     GoRoute(
                       path: 'edit',
@@ -69,8 +64,43 @@ GoRouter createRouter(AuthProvider auth) => GoRouter(
             ),
           ],
         ),
-        GoRoute(path: '/admin', builder: (context, state) => const AdminHomeScreen()),
+        // Админы жагсаалт, дэлгэрэнгүй нэг AdminPackagesProvider-ийг хуваалцана:
+        // төлөв солиод буцахад жагсаалт, тоо шинэчлэгдсэн, хайлт хэвээр байна.
+        ShellRoute(
+          builder: (context, state, child) => ChangeNotifierProvider(
+            create: (context) =>
+                AdminPackagesProvider(context.read<PackageRepository>(), auth.user!)..load(),
+            child: child,
+          ),
+          routes: [
+            GoRoute(
+              path: '/admin',
+              builder: (context, state) => const AdminHomeScreen(),
+              routes: [
+                GoRoute(
+                  path: 'packages/:id',
+                  builder: (context, state) =>
+                      _withDetail(auth, state, const AdminPackageScreen()),
+                ),
+              ],
+            ),
+          ],
+        ),
       ],
+    );
+
+/// Нэг ачааны дэлгэцэд PackageDetailProvider өгнө.
+///
+/// go_router хуудсыг загвараар нь (`packages/:id`) таньдаг тул хаягаар өөр id руу
+/// шилжихэд хуудас дахин ашиглагдана. key: id солигдвол provider, формын State
+/// шинээр үүснэ — хуучин ачаа харагдахгүй.
+Widget _withDetail(AuthProvider auth, GoRouterState state, Widget screen) =>
+    ChangeNotifierProvider(
+      key: ValueKey(_idOf(state)),
+      create: (context) =>
+          PackageDetailProvider(context.read<PackageRepository>(), auth.user!, _idOf(state))
+            ..load(),
+      child: screen,
     );
 
 const _guestPaths = {'/login', '/register'};

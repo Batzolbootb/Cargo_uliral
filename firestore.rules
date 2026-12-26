@@ -1,0 +1,139 @@
+rules_version = '2';
+
+// Роль ба системийн дүрмийг сервер талд давхар хамгаална: аппын кодыг тойрсон
+// хүсэлт ч эндээс өнгөрөхгүй. Дүрэм нь lib/core/-ийнхтэй ижил.
+//
+//   users/{uid}            name, phone, role
+//   packages/{трак код}    ачаа; history = {төлөв: орсон огноо}
+//
+// Трак код нь баримтын id тул давхардах боломжгүй. Түүх ачааны баримт дотроо
+// байгаа тул төлөв, түүх хоёр үргэлж хамт бичигдэнэ.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    // Ролийг клиентээс асуухгүй, users баримтаас уншина.
+    function isAdmin() {
+      return signedIn()
+        && exists(userPath(request.auth.uid))
+        && get(userPath(request.auth.uid)).data.role == 'admin';
+    }
+
+    function validText(value, min, max) {
+      return value is string && value.size() >= min && value.size() <= max;
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+
+      // Аппаас бүртгүүлсэн хүн үргэлж customer. Админыг зөвхөн Console-оос үүсгэнэ.
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'phone', 'role'])
+        && request.resource.data.role == 'customer'
+        && validText(request.resource.data.name, 2, 100)
+        && request.resource.data.phone is string
+        && request.resource.data.phone.matches('^[6-9][0-9]{7}$')
+        // Нэвтрэх имэйл нь утаснаас үүснэ: өөр хүний утсыг бичиж болохгүй.
+        && request.auth.token.email == request.resource.data.phone + '@kargo.app';
+
+      // update, delete зөвшөөрөөгүй: ролио өөрөө солих боломжгүй.
+    }
+
+    match /packages/{trackCode} {
+      function before() {
+        return resource.data;
+      }
+
+      function after() {
+        return request.resource.data;
+      }
+
+      function changedOnly(fields) {
+        return after().diff(before()).affectedKeys().hasOnly(fields);
+      }
+
+      // Зөвхөн өөрийн, зөвхөн «Бүртгүүлсэн» төлөвтэй ачаа.
+      function ownsRegistered() {
+        return signedIn()
+          && before().ownerId == request.auth.uid
+          && before().status == 'registered';
+      }
+
+      // pricing.dart-ийн томьёо, тариф 3000₮. Тариф солигдвол хоёуланд нь засна.
+      function priceFor(grams) {
+        // int / int бүхлээр хуваагдана. Rules-д max функц байхгүй.
+        let price = (grams * 3000 + 500) / 1000;
+        return price < 3000 ? 3000 : price;
+      }
+
+      function validNewPackage() {
+        let owner = get(userPath(request.auth.uid)).data;
+        return trackCode.matches('^[A-Z0-9]{8,20}$')
+          && after().keys().hasOnly(['trackCode', 'description', 'ownerId', 'ownerName',
+               'ownerPhone', 'status', 'createdAt', 'updatedAt', 'history'])
+          && after().trackCode == trackCode
+          && validText(after().description, 1, 200)
+          && owner.role == 'customer'
+          && after().ownerId == request.auth.uid
+          && after().ownerName == owner.name
+          && after().ownerPhone == owner.phone
+          && after().status == 'registered'
+          && after().createdAt == request.time
+          && after().updatedAt == request.time
+          && after().history.keys().hasOnly(['registered'])
+          && after().history.registered == request.time;
+      }
+
+      function validEdit() {
+        return changedOnly(['description', 'updatedAt'])
+          && validText(after().description, 1, 200)
+          && after().updatedAt == request.time;
+      }
+
+      function validWeighing() {
+        return before().status == 'arrived'
+          && changedOnly(['weightGrams', 'price', 'updatedAt'])
+          && after().weightGrams is int
+          && after().weightGrams > 0
+          && after().weightGrams <= 1000000
+          && after().price == priceFor(after().weightGrams)
+          && after().updatedAt == request.time;
+      }
+
+      // Зөвхөн нэг алхам урагш, огноо нь серверийн цаг, хуучин түүх хэвээр.
+      function validTransition() {
+        let next = {
+          'registered': 'arrived',
+          'arrived': 'shipping',
+          'shipping': 'inUb',
+          'inUb': 'delivered'
+        };
+        return before().status in next
+          && after().status == next[before().status]
+          && (after().status != 'shipping' || before().get('weightGrams', null) != null)
+          && changedOnly(['status', 'history', 'updatedAt'])
+          && after().history.diff(before().history).affectedKeys().hasOnly([after().status])
+          && after().history[after().status] == request.time
+          && after().updatedAt == request.time;
+      }
+
+      // list: хэрэглэгчийн query заавал where('ownerId', isEqualTo: uid)-тай байна.
+      allow read: if signedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+
+      // Трак код (баримтын id) засах нь хуучныг устгаад шинийг үүсгэх transaction.
+      allow create: if signedIn() && validNewPackage();
+      allow update: if (ownsRegistered() && validEdit())
+        || (isAdmin() && (validWeighing() || validTransition()));
+      allow delete: if ownsRegistered();
+    }
+  }
+}

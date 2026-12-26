@@ -40,10 +40,6 @@ void main() {
     return (await repo.myPackages(user)).firstWhere((p) => p.trackCode == trackCode);
   }
 
-  /// Админы хэсэг хараахан байхгүй тул төлвийг шууд SQL-ээр урагшлуулна.
-  Future<void> setStatus(int id, PackageStatus status) =>
-      db.update('packages', {'status': status.name}, where: 'id = ?', whereArgs: [id]);
-
   final notFound =
       throwsA(isA<AppException>().having((e) => e.message, 'message', 'Ачаа олдсонгүй'));
 
@@ -93,7 +89,7 @@ void main() {
     final edited = await repo.get(bat, package.id);
     expect((edited.trackCode, edited.description), ('ABCD9999', 'Пүүз'));
 
-    await setStatus(package.id, PackageStatus.arrived);
+    await repo.changeStatus(admin, package.id, PackageStatus.arrived);
     final rejected = throwsA(isA<AppException>());
     await expectLater(
         repo.edit(bat, package.id, trackCode: 'ABCD1234', description: 'Гутал'), rejected);
