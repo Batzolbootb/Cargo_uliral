@@ -13,6 +13,9 @@ abstract interface class PackageRemote {
   /// [ownerId] null бол бүх ачаа (зөвхөн админд зөвшөөрөгдөнө).
   Future<List<PackageDetails>> fetchAll({String? ownerId});
 
+  /// [fetchAll]-ийн жагсаалт өөрчлөгдөх бүрт шинээр ирнэ.
+  Stream<List<PackageDetails>> watchAll({String? ownerId});
+
   /// Байхгүй эсвэл харах эрхгүй бол null.
   Future<PackageDetails?> fetch(String trackCode);
   Future<void> create(AppUser owner, {required String trackCode, required String description});
@@ -47,11 +50,24 @@ class FirestorePackageRemote implements PackageRemote {
 
   @override
   Future<List<PackageDetails>> fetchAll({String? ownerId}) => guardRemote(() async {
-        final query =
-            ownerId == null ? _packages : _packages.where('ownerId', isEqualTo: ownerId);
-        final snapshot = await query.get(_fromServer);
-        return [for (final doc in snapshot.docs) _parse(doc.data())];
+        final snapshot = await _query(ownerId).get(_fromServer);
+        return _parseAll(snapshot);
       });
+
+  /// Интернэт тасрахад Firestore өөрийн (хоосон) кэшээс хариу өгдөг тул түүнийг
+  /// алгасна: үгүй бол SQLite хуулбар хоосорно. Холбогдоход өөрөө үргэлжилнэ.
+  @override
+  Stream<List<PackageDetails>> watchAll({String? ownerId}) => _query(ownerId)
+      .snapshots()
+      .where((snapshot) => !snapshot.metadata.isFromCache)
+      .map(_parseAll);
+
+  /// Security Rules шүүлтүүр биш: хэрэглэгчийн query өөрөө ownerId-аар хязгаарлана.
+  Query<Map<String, dynamic>> _query(String? ownerId) =>
+      ownerId == null ? _packages : _packages.where('ownerId', isEqualTo: ownerId);
+
+  static List<PackageDetails> _parseAll(QuerySnapshot<Map<String, dynamic>> snapshot) =>
+      [for (final doc in snapshot.docs) _parse(doc.data())];
 
   @override
   Future<PackageDetails?> fetch(String trackCode) => guardRemote(() async {

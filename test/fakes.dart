@@ -1,6 +1,8 @@
 // Firebase-ийн оронд тестэд ашиглах санах ойн сервер. Бодит Rules-ийг дуурайж
 // зөвхөн давхардал, төлвийн зөрүүг шалгана.
 
+import 'dart:async';
+
 import 'package:kargo/core/app_exception.dart';
 import 'package:kargo/data/remote/auth_remote.dart';
 import 'package:kargo/data/remote/package_remote.dart';
@@ -20,6 +22,7 @@ class FakePackageRemote implements PackageRemote {
   final docs = <String, PackageDetails>{};
   DateTime now = DateTime(2026, 12, 26, 10);
   bool offline = false;
+  final _changes = StreamController<void>.broadcast();
 
   void _connect() {
     if (offline) throw const OfflineException();
@@ -28,8 +31,15 @@ class FakePackageRemote implements PackageRemote {
   @override
   Future<List<PackageDetails>> fetchAll({String? ownerId}) async {
     _connect();
-    return docs.values.where((d) => ownerId == null || d.package.ownerId == ownerId).toList();
+    return _ownedBy(ownerId);
   }
+
+  List<PackageDetails> _ownedBy(String? ownerId) =>
+      docs.values.where((d) => ownerId == null || d.package.ownerId == ownerId).toList();
+
+  @override
+  Stream<List<PackageDetails>> watchAll({String? ownerId}) =>
+      _changes.stream.map((_) => _ownedBy(ownerId));
 
   @override
   Future<PackageDetails?> fetch(String trackCode) async {
@@ -54,6 +64,7 @@ class FakePackageRemote implements PackageRemote {
       ),
       history: [StatusEntry(PackageStatus.registered, now)],
     );
+    _changes.add(null);
   }
 
   @override
@@ -71,6 +82,7 @@ class FakePackageRemote implements PackageRemote {
   Future<void> delete(String trackCode) async {
     _connect();
     docs.remove(trackCode);
+    _changes.add(null);
   }
 
   @override
@@ -103,6 +115,7 @@ class FakePackageRemote implements PackageRemote {
       ),
       history: [...history, if (status != null) StatusEntry(status, now)],
     );
+    _changes.add(null);
   }
 }
 

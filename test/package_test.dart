@@ -8,9 +8,11 @@ import 'package:kargo/data/package_repository.dart';
 import 'package:kargo/data/remote/package_remote.dart';
 import 'package:kargo/data/remote/remote_errors.dart';
 import 'package:kargo/models/cargo_package.dart';
+import 'package:kargo/models/package_details.dart';
 import 'package:kargo/models/package_status.dart';
 import 'package:kargo/providers/customer_packages_provider.dart';
 import 'package:kargo/providers/load_state.dart';
+import 'package:kargo/providers/package_detail_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'fakes.dart';
@@ -28,13 +30,18 @@ void main() {
   });
   tearDown(() => db.close());
 
+  Future<List<CargoPackage>> mine() async {
+    await repo.refreshMine(bat);
+    return repo.myPackages(bat);
+  }
+
   final notFound =
       throwsA(isA<AppException>().having((e) => e.message, 'message', 'Ачаа олдсонгүй'));
   final taken = throwsA(isA<TrackCodeTakenException>());
 
   test('шинэ ачаа «Бүртгүүлсэн», том үсгээр, түүхэнд огноотой бичигдэнэ', () async {
     await repo.add(bat, trackCode: ' abcd1234 ', description: ' Гутал ');
-    final package = (await repo.myPackages(bat)).single;
+    final package = (await mine()).single;
     expect(package.trackCode, 'ABCD1234');
     expect(package.description, 'Гутал');
     expect(package.status, PackageStatus.registered);
@@ -64,7 +71,7 @@ void main() {
     await repo.add(bat, trackCode: 'BCDE2345', description: 'Гутал');
     await repo.add(dorj, trackCode: 'CDEF3456', description: 'Гутал');
 
-    expect((await repo.myPackages(bat)).map((p) => p.trackCode), ['BCDE2345', 'ABCD1234']);
+    expect((await mine()).map((p) => p.trackCode), ['BCDE2345', 'ABCD1234']);
     await expectLater(repo.details(dorj, 'ABCD1234'), notFound);
     await expectLater(repo.details(bat, 'UNKNOWN99'), notFound);
     await expectLater(repo.delete(dorj, 'ABCD1234'), notFound);
@@ -73,7 +80,7 @@ void main() {
   test('засах, устгах: зөвхөн «Бүртгүүлсэн» төлөвт', () async {
     await repo.add(bat, trackCode: 'ABCD1234', description: 'Гутал');
     await repo.edit(bat, 'ABCD1234', trackCode: 'abcd9999', description: 'Пүүз');
-    final edited = (await repo.myPackages(bat)).single;
+    final edited = (await mine()).single;
     expect((edited.trackCode, edited.description), ('ABCD9999', 'Пүүз'));
 
     await repo.changeStatus(admin, 'ABCD9999', PackageStatus.arrived);
@@ -81,7 +88,7 @@ void main() {
     await expectLater(
         repo.edit(bat, 'ABCD9999', trackCode: 'ABCD1234', description: 'Гутал'), rejected);
     await expectLater(repo.delete(bat, 'ABCD9999'), rejected);
-    expect(await repo.myPackages(bat), hasLength(1));
+    expect(await mine(), hasLength(1));
   });
 
   test('засахад өөр ачааны кодтой давхардахгүй', () async {
@@ -93,21 +100,37 @@ void main() {
 
   test('устгасан ачаа хуулбараас ч алга болно', () async {
     await repo.add(bat, trackCode: 'ABCD1234', description: 'Гутал');
-    expect(await repo.myPackages(bat), hasLength(1));
+    expect(await mine(), hasLength(1));
     await repo.delete(bat, 'ABCD1234');
-    expect(await repo.myPackages(bat), isEmpty);
+    expect(await mine(), isEmpty);
     expect(await db.query('status_history'), isEmpty);
   });
 
   test('интернэтгүй: SQLite-аас харагдана, бичих үйлдэл алдаа өгнө', () async {
     await repo.add(bat, trackCode: 'ABCD1234', description: 'Гутал');
-    await repo.myPackages(bat);
+    await mine();
     remote.offline = true;
-    expect(await repo.myPackages(bat), hasLength(1));
+    expect(await mine(), hasLength(1));
     expect((await repo.details(bat, 'ABCD1234')).history, hasLength(1));
     final offline = throwsA(isA<OfflineException>());
     await expectLater(repo.add(bat, trackCode: 'BCDE2345', description: 'Гутал'), offline);
     await expectLater(repo.delete(bat, 'ABCD1234'), offline);
+  });
+
+  test('админ төлөв солиход хэрэглэгчийн жагсаалт, дэлгэрэнгүй өөрөө шинэчлэгдэнэ', () async {
+    await repo.add(bat, trackCode: 'ABCD1234', description: 'Гутал');
+    final list = CustomerPackagesProvider(repo, bat);
+    final detail = PackageDetailProvider(repo, bat, 'ABCD1234');
+    addTearDown(list.dispose);
+    addTearDown(detail.dispose);
+    await list.load();
+    await detail.load();
+
+    await remote.setStatus('ABCD1234',
+        from: PackageStatus.registered, to: PackageStatus.arrived);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect((list.state as Loaded<List<CargoPackage>>).data.single.status, PackageStatus.arrived);
+    expect((detail.state as Loaded<PackageDetails>).data.history, hasLength(2));
   });
 
   test('provider: ачаална, алдааг мессежээр буцаана', () async {

@@ -31,18 +31,24 @@ class PackageDao {
 
   /// Бүх ачаа (админ). [query] нь трак код эсвэл эзний утасны аль нэг хэсэг,
   /// [status] null бол бүх төлөв. instr() нь LIKE-аас ялгаатай нь `%`, `_`-г
-  /// тусгай тэмдэгт гэж үздэггүй.
-  Future<List<CargoPackage>> search({String query = '', PackageStatus? status}) async {
+  /// тусгай тэмдэгт гэж үздэггүй. [limit] нь хамгийн олондоо хэдэн мөр авахыг заана.
+  Future<List<CargoPackage>> search({
+    String query = '',
+    PackageStatus? status,
+    int? limit,
+  }) async {
     final conditions = [
       if (query.isNotEmpty) '(instr(p.track_code, ?) > 0 OR instr(u.phone, ?) > 0)',
       if (status != null) 'p.status = ?',
     ];
     final where = conditions.isEmpty ? '' : 'WHERE ${conditions.join(' AND ')}';
     final rows = await _db.rawQuery(
-      '$_select $where ORDER BY p.created_at DESC, p.track_code',
+      '$_select $where ORDER BY p.created_at DESC, p.track_code'
+      '${limit == null ? '' : ' LIMIT ?'}',
       [
         if (query.isNotEmpty) ...[query, query],
         if (status != null) status.name,
+        ?limit,
       ],
     );
     return rows.map(CargoPackage.fromMap).toList();

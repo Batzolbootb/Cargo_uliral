@@ -11,12 +11,17 @@ import 'local/package_dao.dart';
 import 'remote/package_remote.dart';
 import 'remote/remote_errors.dart';
 
-/// Админы нүүрт: шүүсэн жагсаалт ба төлөв тус бүрийн нийт тоо.
-typedef PackageOverview = ({List<CargoPackage> packages, Map<PackageStatus, int> counts});
+/// Админы нүүрт: шүүсэн жагсаалтын эхний хэсэг, цааш үлдсэн эсэх, төлөв тус бүрийн нийт тоо.
+typedef PackageOverview = ({
+  List<CargoPackage> packages,
+  bool hasMore,
+  Map<PackageStatus, int> counts,
+});
 
 /// Ачааны үйлдлүүд. Firestore нь үндсэн эх сурвалж, SQLite нь утсан дээрх хуулбар:
 ///
 ///   унших   сервер → SQLite → дэлгэц; интернэтгүй бол SQLite-д байгаагаар
+///   ажиглах серверт өөрчлөлт ороход SQLite шинэчлэгдэж, provider дахин уншина
 ///   бичих   зөвхөн сервер рүү; интернэтгүй бол алдаа
 ///
 /// Эрх, дүрмийг дэлгэцээс үл хамааран ЭНД заавал шалгана. Сервер талд Security
@@ -27,10 +32,16 @@ class PackageRepository {
   final PackageRemote _remote;
   final PackageDao _dao;
 
-  Future<List<CargoPackage>> myPackages(AppUser user) async {
-    await _refresh(ownerId: user.id);
-    return _dao.byOwner(user.id);
-  }
+  /// Хэрэглэгч: өөрийн ачааг серверээс SQLite руу татна.
+  Future<void> refreshMine(AppUser user) => _refresh(ownerId: user.id);
+
+  Future<List<CargoPackage>> myPackages(AppUser user) => _dao.byOwner(user.id);
+
+  /// Серверт өөрчлөлт орох бүрт хуулбарыг шинэчилж дохио өгнө. Админд бүх ачаа,
+  /// хэрэглэгчид зөвхөн өөрийнх нь.
+  Stream<void> changes(AppUser user) => _remote
+      .watchAll(ownerId: canManagePackages(user) ? null : user.id)
+      .asyncMap(_dao.replaceAll);
 
   /// Өөр хүний ачаанд «эрхгүй» биш «олдсонгүй» гэнэ: байгаа эсэхийг нь задруулахгүй.
   Future<PackageDetails> details(AppUser user, String trackCode) async {
@@ -49,6 +60,12 @@ class PackageRepository {
       throw const AppException('Ачаа олдсонгүй');
     }
     return details;
+  }
+
+  /// Зөвхөн SQLite хуулбараас; байхгүй бол null.
+  Future<PackageDetails?> cachedDetails(AppUser user, String trackCode) async {
+    final details = await _dao.find(trackCode);
+    return details != null && canViewPackage(user, details.package) ? details : null;
   }
 
   /// Засах формд: эзэн нь биш эсвэл «Бүртгүүлсэн»-ээс гарсан бол алдаа.
@@ -100,10 +117,15 @@ class PackageRepository {
     AppUser user, {
     String query = '',
     PackageStatus? status,
+    int limit = 20,
   }) async {
     if (!canManagePackages(user)) throw const _ForbiddenException();
+    // Нэгийг илүү авч, цааш ачаа байгаа эсэхийг мэднэ.
+    final found =
+        await _dao.search(query: normalizeTrackCode(query), status: status, limit: limit + 1);
     return (
-      packages: await _dao.search(query: normalizeTrackCode(query), status: status),
+      packages: found.take(limit).toList(),
+      hasMore: found.length > limit,
       counts: await _dao.countByStatus(),
     );
   }

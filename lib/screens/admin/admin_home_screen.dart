@@ -67,9 +67,16 @@ class AdminHomeScreen extends StatelessWidget {
                 Loaded(:final data) => SliverPadding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                     sliver: SliverList.separated(
-                      itemCount: data.packages.length,
+                      // Цааш ачаа байвал жагсаалтын төгсгөлд товч нэмнэ.
+                      itemCount: data.packages.length + (data.hasMore ? 1 : 0),
                       separatorBuilder: (context, index) => const SizedBox(height: 8),
                       itemBuilder: (context, index) {
+                        if (index == data.packages.length) {
+                          return TextButton(
+                            onPressed: provider.loadMore,
+                            child: const Text('Цааш үзэх'),
+                          );
+                        }
                         final package = data.packages[index];
                         return PackageCard(
                           package: package,

@@ -84,6 +84,7 @@ void main() {
       final user = await registerBat();
       final packages = PackageRepository(FakePackageRemote(), PackageDao(db));
       await packages.add(user, trackCode: 'ABCD1234', description: 'Гутал');
+      await packages.refreshMine(user);
       expect(await packages.myPackages(user), hasLength(1));
       await repo.logout();
       expect(await db.query('packages'), isEmpty);

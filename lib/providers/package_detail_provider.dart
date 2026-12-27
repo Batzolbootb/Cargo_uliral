@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../core/app_exception.dart';
@@ -8,7 +10,9 @@ import 'load_state.dart';
 
 /// Нэг ачааны дэлгэрэнгүй ба төлөвийн түүх. Дэлгэц бүрд шинээр үүснэ.
 class PackageDetailProvider extends ChangeNotifier {
-  PackageDetailProvider(this._repository, this._user, this.trackCode);
+  PackageDetailProvider(this._repository, this._user, this.trackCode) {
+    _changes = _repository.changes(_user).listen((_) => _show(), onError: _onWatchError);
+  }
 
   final PackageRepository _repository;
   final AppUser _user;
@@ -16,6 +20,9 @@ class PackageDetailProvider extends ChangeNotifier {
 
   LoadState<PackageDetails> _state = const Loading();
   bool _disposed = false;
+
+  /// Серверийн өөрчлөлт: админ жинлэх, төлөв солиход дэлгэц өөрөө шинэчлэгдэнэ.
+  late final StreamSubscription<void> _changes;
 
   LoadState<PackageDetails> get state => _state;
 
@@ -32,6 +39,22 @@ class PackageDetailProvider extends ChangeNotifier {
     _notify();
   }
 
+  /// Ачаа хуулбарт байхгүй (дөнгөж устгасан, кодыг нь зассан) бол дэлгэцийг
+  /// хөндөхгүй: удахгүй хаагдах дэлгэц дээр алдаа анивчихаас сэргийлнэ.
+  Future<void> _show() async {
+    try {
+      final details = await _repository.cachedDetails(_user, trackCode);
+      if (details == null) return;
+      _state = Loaded(details);
+      _notify();
+    } catch (e) {
+      debugPrint('Дэлгэрэнгүй шинэчилж чадсангүй: $e');
+    }
+  }
+
+  /// Гарах үед сервер урсгалыг алдаагаар хаадаг. Дэлгэц хэвээр үлдэнэ.
+  void _onWatchError(Object error) => debugPrint('Өөрчлөлт ажиглах зогслоо: $error');
+
   void _notify() {
     if (!_disposed) notifyListeners();
   }
@@ -39,6 +62,7 @@ class PackageDetailProvider extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _changes.cancel();
     super.dispose();
   }
 }

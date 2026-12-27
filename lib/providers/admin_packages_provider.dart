@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../core/app_exception.dart';
@@ -8,7 +10,11 @@ import 'load_state.dart';
 
 /// Админы жагсаалт (хайлт, шүүлт, тоо) ба жин бүртгэх, төлөв солих.
 class AdminPackagesProvider extends ChangeNotifier {
-  AdminPackagesProvider(this._repository, this._user);
+  AdminPackagesProvider(this._repository, this._user) {
+    _changes = _repository.changes(_user).listen((_) => _show(), onError: _onWatchError);
+  }
+
+  static const _pageSize = 20;
 
   final PackageRepository _repository;
   final AppUser _user;
@@ -19,6 +25,10 @@ class AdminPackagesProvider extends ChangeNotifier {
   bool _isSaving = false;
   bool _disposed = false;
   int _lastRequest = 0;
+  int _limit = _pageSize;
+
+  /// Серверийн өөрчлөлт: шинэ ачаа бүртгэгдэхэд жагсаалт, тоо өөрөө шинэчлэгдэнэ.
+  late final StreamSubscription<void> _changes;
 
   LoadState<PackageOverview> get state => _state;
 
@@ -29,11 +39,19 @@ class AdminPackagesProvider extends ChangeNotifier {
 
   Future<void> search(String query) {
     _query = query.trim();
+    _limit = _pageSize;
     return _show();
   }
 
   Future<void> filterBy(PackageStatus? status) {
     _status = status;
+    _limit = _pageSize;
+    return _show();
+  }
+
+  /// Дараагийн 20 ачааг нэмж харуулна.
+  Future<void> loadMore() {
+    _limit += _pageSize;
     return _show();
   }
 
@@ -49,7 +67,8 @@ class AdminPackagesProvider extends ChangeNotifier {
     LoadState<PackageOverview> result;
     try {
       if (refresh) await _repository.refreshAll(_user);
-      result = Loaded(await _repository.overview(_user, query: _query, status: _status));
+      result = Loaded(
+          await _repository.overview(_user, query: _query, status: _status, limit: _limit));
     } catch (e) {
       result = Failed(messageOf(e));
     }
@@ -80,6 +99,9 @@ class AdminPackagesProvider extends ChangeNotifier {
     }
   }
 
+  /// Гарах үед сервер урсгалыг алдаагаар хаадаг. Жагсаалт хэвээр үлдэнэ.
+  void _onWatchError(Object error) => debugPrint('Өөрчлөлт ажиглах зогслоо: $error');
+
   void _notify() {
     if (!_disposed) notifyListeners();
   }
@@ -87,6 +109,7 @@ class AdminPackagesProvider extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _changes.cancel();
     super.dispose();
   }
 }

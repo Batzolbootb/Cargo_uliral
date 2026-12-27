@@ -158,6 +158,32 @@ void main() {
     await expectLater(repo.recordWeight(bat, id, '2'), forbidden);
   });
 
+  test('жагсаалт 20-оор хуудаслагдана, шүүлт солиход эхнээсээ', () async {
+    for (var i = 10; i < 35; i++) {
+      await addFor(bat, 'ABCDEF$i');
+    }
+    final provider = AdminPackagesProvider(repo, admin);
+    addTearDown(provider.dispose);
+    PackageOverview data() => (provider.state as Loaded<PackageOverview>).data;
+
+    await provider.load();
+    expect((data().packages.length, data().hasMore), (20, true));
+    expect(data().counts[PackageStatus.registered], 25, reason: 'тоо нь бүх ачаагаар');
+    await provider.loadMore();
+    expect((data().packages.length, data().hasMore), (25, false));
+    await provider.filterBy(PackageStatus.registered);
+    expect(data().packages, hasLength(20));
+  });
+
+  test('шинэ ачаа бүртгэгдэхэд админы жагсаалт өөрөө шинэчлэгдэнэ', () async {
+    final provider = AdminPackagesProvider(repo, admin);
+    addTearDown(provider.dispose);
+    await provider.load();
+    await addFor(bat, 'ABCD1234');
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect((provider.state as Loaded<PackageOverview>).data.packages, hasLength(1));
+  });
+
   test('provider: зэрэг явсан хайлтаас сүүлийнх нь үлдэнэ, алдааг мессежээр буцаана', () async {
     final id = await addFor(bat, 'ABCD1234');
     await addFor(dorj, 'WXYZ9876');
