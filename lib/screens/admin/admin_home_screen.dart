@@ -18,7 +18,14 @@ class AdminHomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final provider = context.watch<AdminPackagesProvider>();
     return Scaffold(
-      appBar: AppBar(title: const Text('Бүх ачаа'), actions: const [LogoutButton()]),
+      appBar: AppBar(title: const Text('Бүх ачаа'), actions: [
+        IconButton(
+          tooltip: 'Шинэчлэх',
+          icon: const Icon(Icons.refresh),
+          onPressed: provider.load,
+        ),
+        const LogoutButton(),
+      ]),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
@@ -67,7 +74,7 @@ class AdminHomeScreen extends StatelessWidget {
                         return PackageCard(
                           package: package,
                           showOwner: true,
-                          onTap: () => context.push('/admin/packages/${package.id}'),
+                          onTap: () => context.push('/admin/packages/${package.trackCode}'),
                         );
                       },
                     ),

@@ -10,13 +10,12 @@ import 'package:kargo/models/cargo_package.dart';
 import 'package:kargo/models/package_status.dart';
 import 'package:kargo/models/user_role.dart';
 
-const bat = AppUser(id: 1, name: 'Бат', phone: '99112233', role: UserRole.customer);
-const dorj = AppUser(id: 2, name: 'Дорж', phone: '88112233', role: UserRole.customer);
-const admin = AppUser(id: 3, name: 'Админ', phone: '99000000', role: UserRole.admin);
+const bat = AppUser(id: 'bat', name: 'Бат', phone: '99112233', role: UserRole.customer);
+const dorj = AppUser(id: 'dorj', name: 'Дорж', phone: '88112233', role: UserRole.customer);
+const admin = AppUser(id: 'admin', name: 'Админ', phone: '99000000', role: UserRole.admin);
 
 /// Батын ачаа.
 CargoPackage package(PackageStatus status, {int? price}) => CargoPackage(
-      id: 1,
       trackCode: 'ABCD1234',
       description: 'Гутал',
       ownerId: bat.id,

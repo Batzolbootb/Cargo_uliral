@@ -3,44 +3,46 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kargo/core/app_exception.dart';
 import 'package:kargo/core/config.dart';
-import 'package:kargo/core/password_hasher.dart';
 import 'package:kargo/data/auth_repository.dart';
 import 'package:kargo/data/local/app_database.dart';
-import 'package:kargo/data/local/session_storage.dart';
+import 'package:kargo/data/local/package_dao.dart';
 import 'package:kargo/data/local/user_dao.dart';
+import 'package:kargo/data/package_repository.dart';
+import 'package:kargo/data/remote/auth_remote.dart';
 import 'package:kargo/models/app_user.dart';
 import 'package:kargo/models/user_role.dart';
 import 'package:kargo/router.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'fakes.dart' show FakeAuthRemote, FakePackageRemote;
+
 void main() {
   group('AuthRepository', () {
     late Database db;
-    late MemorySessionStorage session;
+    late FakeAuthRemote remote;
     late AuthRepository repo;
 
     setUpAll(sqfliteFfiInit);
     setUp(() async {
       db = await openAppDatabase(factory: databaseFactoryFfi, path: inMemoryDatabasePath);
-      session = MemorySessionStorage();
-      // Цөөн давталт, үндсэн thread дээр: тест хурдан ажиллана.
-      repo = AuthRepository(UserDao(db), session,
-          hasher: const PasswordHasher(iterations: 1000, background: false));
+      remote = FakeAuthRemote();
+      repo = AuthRepository(remote, UserDao(db));
     });
     tearDown(() => db.close());
 
     Future<AppUser> registerBat() =>
         repo.register(name: 'Бат', phone: '99112233', password: 'nuuts123');
 
-    test('бүртгүүлсэн хүн customer, нууц үг нь hash, шууд нэвтэрсэн', () async {
+    test('утаснаас нэвтрэх имэйл үүснэ', () {
+      expect(loginEmail('99112233'), '99112233@kargo.app');
+    });
+
+    test('бүртгүүлсэн хүн customer, нууц үг утсанд хадгалагдахгүй', () async {
       final user = await registerBat();
       expect(user.role, UserRole.customer);
-      expect(await session.read(), user.id);
-
-      final hash = (await db.query('users', where: 'id = ?', whereArgs: [user.id]))
-          .single['password_hash']! as String;
-      expect(hash, startsWith(r'pbkdf2$'));
-      expect(hash, isNot(contains('nuuts123')));
+      final row = (await db.query('users')).single;
+      expect(row.keys, unorderedEquals(['id', 'name', 'phone', 'role']));
+      expect(row.values, isNot(contains('nuuts123')));
     });
 
     test('давхар утсаар бүртгүүлэхгүй', () async {
@@ -49,43 +51,49 @@ void main() {
         repo.register(name: 'Дорж', phone: '99112233', password: 'onoo456'),
         throwsA(isA<PhoneTakenException>()),
       );
-      await expectLater(
-        repo.register(name: 'Хуурамч', phone: seedAdminPhone, password: 'onoo456'),
-        throwsA(isA<PhoneTakenException>()),
-        reason: 'админы утсаар ч бүртгүүлж болохгүй',
-      );
     });
 
     test('буруу нууц үг, бүртгэлгүй утас хоёр ижил мессежтэй', () async {
       await registerBat();
-      await session.clear();
+      await repo.logout();
       final wrong = throwsA(isA<AppException>()
           .having((e) => e.message, 'message', 'Утас эсвэл нууц үг буруу байна'));
       await expectLater(repo.login(phone: '99112233', password: 'buruu123'), wrong);
       await expectLater(repo.login(phone: '88000000', password: 'nuuts123'), wrong);
-      expect(await session.read(), isNull);
+      expect(await repo.restore(), isNull);
     });
 
-    test('туршилтын админ README-д бичсэн нууц үгээр нэвтэрнэ', () async {
-      final admin = await repo.login(phone: seedAdminPhone, password: 'admin123');
-      expect(admin.role, UserRole.admin);
-    });
-
-    test('апп дахин нээхэд нэвтэрсэн хэвээр, гарсны дараа үгүй', () async {
+    test('апп дахин нээхэд нэвтэрсэн хэвээр — интернэтгүй ч, гарсны дараа үгүй', () async {
       final user = await registerBat();
       expect((await repo.restore())?.id, user.id);
+      remote.offline = true;
+      expect((await repo.restore())?.name, 'Бат');
 
       await repo.logout();
       expect(await repo.restore(), isNull);
+    });
 
-      await repo.login(phone: '99112233', password: 'nuuts123');
-      expect((await repo.restore())?.id, user.id);
+    test('серверээс устсан хэрэглэгчийн session цэвэрлэгдэнэ', () async {
+      await registerBat();
+      remote.deleteAccounts();
+      expect(await repo.restore(), isNull);
+      expect(remote.signedInId, isNull);
+    });
+
+    test('гарахад утсан дээрх ачааны хуулбар устна', () async {
+      final user = await registerBat();
+      final packages = PackageRepository(FakePackageRemote(), PackageDao(db));
+      await packages.add(user, trackCode: 'ABCD1234', description: 'Гутал');
+      expect(await packages.myPackages(user), hasLength(1));
+      await repo.logout();
+      expect(await db.query('packages'), isEmpty);
+      expect(await db.query('status_history'), isEmpty);
     });
   });
 
   group('Router-ийн redirect', () {
-    const customer = AppUser(id: 2, name: 'Бат', phone: '99112233', role: UserRole.customer);
-    const admin = AppUser(id: 1, name: 'Админ', phone: '99000000', role: UserRole.admin);
+    const customer = AppUser(id: 'bat', name: 'Бат', phone: '99112233', role: UserRole.customer);
+    const admin = AppUser(id: 'admin', name: 'Админ', phone: '99000000', role: UserRole.admin);
 
     test('нэвтрээгүй бол зөвхөн нэвтрэх, бүртгүүлэх', () {
       expect(redirectFor(null, '/'), '/login');

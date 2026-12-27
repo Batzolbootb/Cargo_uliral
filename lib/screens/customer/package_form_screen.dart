@@ -9,12 +9,12 @@ import '../../providers/customer_packages_provider.dart';
 import '../../widgets/form_fields.dart';
 import '../../widgets/state_views.dart';
 
-/// Ачаа нэмэх ([packageId] null) эсвэл засах форм.
-/// Амжилттай бол `true`-тай хаагдана — дэлгэрэнгүй дэлгэц үүгээр шинэчлэгдэнэ.
+/// Ачаа нэмэх ([trackCode] null) эсвэл засах форм.
+/// Амжилттай бол хадгалсан трак кодтой хаагдана — дэлгэрэнгүй дэлгэц үүгээр шинэчлэгдэнэ.
 class PackageFormScreen extends StatefulWidget {
-  const PackageFormScreen({super.key, this.packageId});
+  const PackageFormScreen({super.key, this.trackCode});
 
-  final int? packageId;
+  final String? trackCode;
 
   @override
   State<PackageFormScreen> createState() => _PackageFormScreenState();
@@ -27,18 +27,18 @@ class _PackageFormScreenState extends State<PackageFormScreen> {
   late final Future<void> _initial;
   String? _error;
 
-  bool get _isEdit => widget.packageId != null;
+  bool get _isEdit => widget.trackCode != null;
 
   @override
   void initState() {
     super.initState();
     // build() олон удаа дуудагддаг тул ачааллыг энд нэг удаа эхлүүлнэ.
-    _initial = _isEdit ? _fill(widget.packageId!) : Future.value();
+    _initial = _isEdit ? _fill(widget.trackCode!) : Future.value();
   }
 
   /// Засах үед одоогийн утгуудыг формд бөглөнө.
-  Future<void> _fill(int id) async {
-    final package = await context.read<CustomerPackagesProvider>().findForEdit(id);
+  Future<void> _fill(String trackCode) async {
+    final package = await context.read<CustomerPackagesProvider>().findForEdit(trackCode);
     _trackCode.text = package.trackCode;
     _description.text = package.description;
   }
@@ -54,7 +54,7 @@ class _PackageFormScreenState extends State<PackageFormScreen> {
     final packages = context.read<CustomerPackagesProvider>();
     if (packages.isSaving || !_formKey.currentState!.validate()) return;
     final error = _isEdit
-        ? await packages.edit(widget.packageId!, _trackCode.text, _description.text)
+        ? await packages.edit(widget.trackCode!, _trackCode.text, _description.text)
         : await packages.add(_trackCode.text, _description.text);
     if (!mounted) return;
     if (error != null) {
@@ -64,7 +64,7 @@ class _PackageFormScreenState extends State<PackageFormScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(_isEdit ? 'Өөрчлөлт хадгалагдлаа' : 'Ачаа бүртгэгдлээ')),
     );
-    context.pop(true);
+    context.pop(normalizeTrackCode(_trackCode.text));
   }
 
   @override

@@ -1,56 +1,53 @@
-import '../core/app_exception.dart';
-import '../core/password_hasher.dart';
 import '../models/app_user.dart';
-import '../models/user_role.dart';
-import 'local/session_storage.dart';
 import 'local/user_dao.dart';
+import 'remote/auth_remote.dart';
+import 'remote/remote_errors.dart';
 
 /// Бүртгүүлэх, нэвтрэх, гарах, апп нээгдэхэд session сэргээх.
 class AuthRepository {
-  /// Тестэд [hasher]-т цөөн давталттай PasswordHasher өгч хурдасгана.
-  AuthRepository(this._users, this._session, {PasswordHasher? hasher})
-      : _hasher = hasher ?? const PasswordHasher();
+  AuthRepository(this._remote, this._users);
 
+  final AuthRemote _remote;
   final UserDao _users;
-  final SessionStorage _session;
-  final PasswordHasher _hasher;
 
-  /// Өмнө нэвтэрсэн хэрэглэгч. Хадгалсан id-тай хэрэглэгч санд байхгүй бол
-  /// (жишээ нь өгөгдөл устсан) session-ийг цэвэрлэнэ.
+  /// Өмнө нэвтэрсэн хэрэглэгч. Интернэтгүй бол утсан дээрх хуулбараас. Хуулбар дахь
+  /// ролийг өөрчилсөн ч серверийн өгөгдөлд хүрэхгүй: тэнд Security Rules шалгана.
   Future<AppUser?> restore() async {
-    final id = await _session.read();
+    final id = await _remote.currentId();
     if (id == null) return null;
-    final user = await _users.findById(id);
-    if (user == null) await _session.clear();
-    return user;
+    try {
+      final user = await _remote.profile(id);
+      if (user == null) {
+        await logout();
+      } else {
+        await _users.save(user);
+      }
+      return user;
+    } on OfflineException {
+      return _users.findById(id);
+    }
   }
 
   /// Аппаас бүртгүүлсэн хүн үргэлж customer: роль сонгох параметр байхгүй.
-  /// Нууц үгийг биш, зөвхөн hash-ийг нь хадгална.
   Future<AppUser> register({
     required String name,
     required String phone,
     required String password,
-  }) async {
-    final user = await _users.insert(
-      name: name,
-      phone: phone,
-      passwordHash: await _hasher.hash(password),
-      role: UserRole.customer,
-    );
-    await _session.write(user.id);
+  }) async =>
+      _remember(await _remote.register(name: name, phone: phone, password: password));
+
+  Future<AppUser> login({required String phone, required String password}) async =>
+      _remember(await _remote.login(phone: phone, password: password));
+
+  /// Хуулбарыг устгана: дараагийн хүн өмнөх хүний ачааг утсан дээрээс олохгүй.
+  Future<void> logout() async {
+    await _remote.logout();
+    await _users.clear();
+  }
+
+  Future<AppUser> _remember(AppUser user) async {
+    await _users.clear();
+    await _users.save(user);
     return user;
   }
-
-  /// Утас бүртгэлгүй, нууц үг буруу хоёрт ижил мессеж: аль утас бүртгэлтэйг задруулахгүй.
-  Future<AppUser> login({required String phone, required String password}) async {
-    final found = await _users.findWithHash(phone);
-    if (found == null || !await _hasher.verify(password, found.$2)) {
-      throw const AppException('Утас эсвэл нууц үг буруу байна');
-    }
-    await _session.write(found.$1.id);
-    return found.$1;
-  }
-
-  Future<void> logout() => _session.clear();
 }

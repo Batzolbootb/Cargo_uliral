@@ -22,14 +22,12 @@ class PackageInfoCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(child: Text(package.trackCode, style: theme.textTheme.titleLarge)),
-                StatusChip(package.status),
-              ],
-            ),
+            // Төлөв тусдаа мөрөнд: хажууд нь байвал урт код нарийн дэлгэцэд хуваагдана.
+            Text(package.trackCode, style: theme.textTheme.titleLarge),
             const SizedBox(height: 4),
             Text(package.description),
+            const SizedBox(height: 8),
+            StatusChip(package.status),
             const Divider(height: 24),
             if (showOwner) ...[
               _InfoRow('Эзэн', package.ownerName),

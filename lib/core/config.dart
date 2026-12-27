@@ -1,7 +1,8 @@
 /// Аппын тогтмол тохиргоо.
 library;
 
-/// TODO(оюутан): өөрийн оюутны кодоор солино. Тариф сүүлийн цифрээс бодогдоно.
+/// Оюутны код. Тариф сүүлийн цифрээс нь бодогдоно; солибол firestore.rules-ийн
+/// priceFor-ийг мөн засаж deploy хийнэ.
 const studentCode = '23B1NUM2025';
 
 /// 1 кг-ийн тариф (₮) = 2500 + 100 × (оюутны кодын сүүлийн цифр).
@@ -15,9 +16,6 @@ const minPrice = 3000;
 /// Нэг ачааны жингийн дээд хязгаар (1000 кг), граммаар.
 const maxWeightGrams = 1000 * 1000;
 
-/// Өгөгдлийн сан анх үүсэхэд нэмэгдэх туршилтын админ. Нууц үг нь README-д;
-/// кодод зөвхөн PBKDF2 hash нь байна: `pbkdf2$давталт$salt$hash`.
-const seedAdminName = 'Карго админ';
-const seedAdminPhone = '99000000';
-const seedAdminPasswordHash =
-    r'pbkdf2$20000$iWcxClykJG3BTSuwDr4cqg==$Yd/0DAqPXm+7gxFXALs8ovaGNNyz1Kwn7diH8IYqEmo=';
+/// Firebase Auth утас, нууц үгээр шууд нэвтрүүлдэггүй тул утаснаас имэйл хэлбэр
+/// үүсгэнэ. Ийм шуудан байхгүй, хэрэглэгчид харагдахгүй. firestore.rules-д мөн бий.
+String loginEmail(String phone) => '$phone@kargo.app';

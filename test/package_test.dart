@@ -1,47 +1,36 @@
-// Хэрэглэгчийн ачаа: нэмэх, засах, устгах, зөвхөн өөрийнхөө, түүх.
+// Хэрэглэгчийн ачаа: нэмэх, засах, устгах, зөвхөн өөрийнхөө, интернэтгүй үе.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kargo/core/app_exception.dart';
 import 'package:kargo/data/local/app_database.dart';
 import 'package:kargo/data/local/package_dao.dart';
-import 'package:kargo/data/local/user_dao.dart';
 import 'package:kargo/data/package_repository.dart';
-import 'package:kargo/models/app_user.dart';
+import 'package:kargo/data/remote/package_remote.dart';
+import 'package:kargo/data/remote/remote_errors.dart';
 import 'package:kargo/models/cargo_package.dart';
 import 'package:kargo/models/package_status.dart';
-import 'package:kargo/models/user_role.dart';
 import 'package:kargo/providers/customer_packages_provider.dart';
 import 'package:kargo/providers/load_state.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'fakes.dart';
+
 void main() {
   late Database db;
+  late FakePackageRemote remote;
   late PackageRepository repo;
-  late AppUser bat;
-  late AppUser dorj;
-  late AppUser admin;
-  final now = DateTime(2026, 12, 25, 10, 30);
 
   setUpAll(sqfliteFfiInit);
   setUp(() async {
     db = await openAppDatabase(factory: databaseFactoryFfi, path: inMemoryDatabasePath);
-    final users = UserDao(db);
-    bat = await users.insert(
-        name: 'Бат', phone: '99112233', passwordHash: 'x', role: UserRole.customer);
-    dorj = await users.insert(
-        name: 'Дорж', phone: '88112233', passwordHash: 'x', role: UserRole.customer);
-    admin = (await users.findById(1))!;
-    repo = PackageRepository(PackageDao(db), now: () => now);
+    remote = FakePackageRemote();
+    repo = PackageRepository(remote, PackageDao(db));
   });
   tearDown(() => db.close());
 
-  Future<CargoPackage> addFor(AppUser user, String trackCode) async {
-    await repo.add(user, trackCode: trackCode, description: 'Гутал');
-    return (await repo.myPackages(user)).firstWhere((p) => p.trackCode == trackCode);
-  }
-
   final notFound =
       throwsA(isA<AppException>().having((e) => e.message, 'message', 'Ачаа олдсонгүй'));
+  final taken = throwsA(isA<TrackCodeTakenException>());
 
   test('шинэ ачаа «Бүртгүүлсэн», том үсгээр, түүхэнд огноотой бичигдэнэ', () async {
     await repo.add(bat, trackCode: ' abcd1234 ', description: ' Гутал ');
@@ -51,16 +40,13 @@ void main() {
     expect(package.status, PackageStatus.registered);
     expect(package.price, isNull);
 
-    final history = (await repo.details(bat, package.id)).history;
-    expect(history.map((e) => (e.status, e.changedAt)), [(PackageStatus.registered, now)]);
+    final history = (await repo.details(bat, 'ABCD1234')).history;
+    expect(history.map((e) => (e.status, e.changedAt)), [(PackageStatus.registered, remote.now)]);
   });
 
   test('трак код системд давхардахгүй — өөр хэрэглэгчийнх ч', () async {
-    await addFor(bat, 'ABCD1234');
-    await expectLater(
-      repo.add(dorj, trackCode: 'abcd1234', description: 'Цүнх'),
-      throwsA(isA<TrackCodeTakenException>()),
-    );
+    await repo.add(bat, trackCode: 'ABCD1234', description: 'Гутал');
+    await expectLater(repo.add(dorj, trackCode: 'abcd1234', description: 'Цүнх'), taken);
   });
 
   test('UI-г тойрсон буруу утгыг repository ч хүлээж авахгүй', () async {
@@ -69,48 +55,59 @@ void main() {
     await expectLater(repo.add(bat, trackCode: 'ABCD1234', description: '  '), invalid);
     await expectLater(repo.add(admin, trackCode: 'ABCD1234', description: 'Гутал'), invalid,
         reason: 'админ ачаа нэмэхгүй');
-    expect(await db.query('packages'), isEmpty);
+    expect(remote.docs, isEmpty);
   });
 
-  test('хэрэглэгч зөвхөн өөрийн ачааг харна', () async {
-    final batPackage = await addFor(bat, 'ABCD1234');
-    await addFor(bat, 'BCDE2345');
-    await addFor(dorj, 'CDEF3456');
+  test('хэрэглэгч зөвхөн өөрийн ачааг харна, шинэ нь эхэндээ', () async {
+    await repo.add(bat, trackCode: 'ABCD1234', description: 'Гутал');
+    remote.now = remote.now.add(const Duration(hours: 1));
+    await repo.add(bat, trackCode: 'BCDE2345', description: 'Гутал');
+    await repo.add(dorj, trackCode: 'CDEF3456', description: 'Гутал');
 
     expect((await repo.myPackages(bat)).map((p) => p.trackCode), ['BCDE2345', 'ABCD1234']);
-    await expectLater(repo.details(dorj, batPackage.id), notFound);
-    await expectLater(repo.details(bat, 999), notFound);
-    await expectLater(repo.delete(dorj, batPackage.id), notFound);
+    await expectLater(repo.details(dorj, 'ABCD1234'), notFound);
+    await expectLater(repo.details(bat, 'UNKNOWN99'), notFound);
+    await expectLater(repo.delete(dorj, 'ABCD1234'), notFound);
   });
 
   test('засах, устгах: зөвхөн «Бүртгүүлсэн» төлөвт', () async {
-    final package = await addFor(bat, 'ABCD1234');
-    await repo.edit(bat, package.id, trackCode: 'abcd9999', description: 'Пүүз');
-    final edited = await repo.get(bat, package.id);
+    await repo.add(bat, trackCode: 'ABCD1234', description: 'Гутал');
+    await repo.edit(bat, 'ABCD1234', trackCode: 'abcd9999', description: 'Пүүз');
+    final edited = (await repo.myPackages(bat)).single;
     expect((edited.trackCode, edited.description), ('ABCD9999', 'Пүүз'));
 
-    await repo.changeStatus(admin, package.id, PackageStatus.arrived);
+    await repo.changeStatus(admin, 'ABCD9999', PackageStatus.arrived);
     final rejected = throwsA(isA<AppException>());
     await expectLater(
-        repo.edit(bat, package.id, trackCode: 'ABCD1234', description: 'Гутал'), rejected);
-    await expectLater(repo.delete(bat, package.id), rejected);
+        repo.edit(bat, 'ABCD9999', trackCode: 'ABCD1234', description: 'Гутал'), rejected);
+    await expectLater(repo.delete(bat, 'ABCD9999'), rejected);
     expect(await repo.myPackages(bat), hasLength(1));
   });
 
   test('засахад өөр ачааны кодтой давхардахгүй', () async {
-    await addFor(bat, 'ABCD1234');
-    final second = await addFor(bat, 'BCDE2345');
+    await repo.add(bat, trackCode: 'ABCD1234', description: 'Гутал');
+    await repo.add(bat, trackCode: 'BCDE2345', description: 'Гутал');
     await expectLater(
-      repo.edit(bat, second.id, trackCode: 'ABCD1234', description: 'Гутал'),
-      throwsA(isA<TrackCodeTakenException>()),
-    );
+        repo.edit(bat, 'BCDE2345', trackCode: 'ABCD1234', description: 'Гутал'), taken);
   });
 
-  test('устгахад түүх нь хамт устна', () async {
-    final package = await addFor(bat, 'ABCD1234');
-    await repo.delete(bat, package.id);
+  test('устгасан ачаа хуулбараас ч алга болно', () async {
+    await repo.add(bat, trackCode: 'ABCD1234', description: 'Гутал');
+    expect(await repo.myPackages(bat), hasLength(1));
+    await repo.delete(bat, 'ABCD1234');
     expect(await repo.myPackages(bat), isEmpty);
     expect(await db.query('status_history'), isEmpty);
+  });
+
+  test('интернэтгүй: SQLite-аас харагдана, бичих үйлдэл алдаа өгнө', () async {
+    await repo.add(bat, trackCode: 'ABCD1234', description: 'Гутал');
+    await repo.myPackages(bat);
+    remote.offline = true;
+    expect(await repo.myPackages(bat), hasLength(1));
+    expect((await repo.details(bat, 'ABCD1234')).history, hasLength(1));
+    final offline = throwsA(isA<OfflineException>());
+    await expectLater(repo.add(bat, trackCode: 'BCDE2345', description: 'Гутал'), offline);
+    await expectLater(repo.delete(bat, 'ABCD1234'), offline);
   });
 
   test('provider: ачаална, алдааг мессежээр буцаана', () async {

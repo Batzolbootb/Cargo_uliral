@@ -1,7 +1,6 @@
 import 'user_role.dart';
 
-/// Бүртгэлтэй хэрэглэгч. Нууц үгийн hash-ийг зориуд оруулаагүй — тэр нь
-/// өгөгдлийн давхаргаас гарах шаардлагагүй.
+/// Бүртгэлтэй хэрэглэгч. Нууц үг байхгүй: түүнийг зөвхөн Firebase Auth мэднэ.
 class AppUser {
   const AppUser({
     required this.id,
@@ -11,13 +10,14 @@ class AppUser {
   });
 
   factory AppUser.fromMap(Map<String, Object?> map) => AppUser(
-        id: map['id']! as int,
+        id: map['id']! as String,
         name: map['name']! as String,
         phone: map['phone']! as String,
         role: UserRole.values.byName(map['role']! as String),
       );
 
-  final int id;
+  /// Firebase Auth-ийн uid.
+  final String id;
   final String name;
   final String phone;
   final UserRole role;

@@ -71,7 +71,7 @@ class _PackageList extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 8),
             child: PackageCard(
               package: package,
-              onTap: () => context.push('/packages/${package.id}'),
+              onTap: () => context.push('/packages/${package.trackCode}'),
             ),
           ),
       ],

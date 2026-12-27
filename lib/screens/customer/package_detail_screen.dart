@@ -3,9 +3,9 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/permissions.dart';
-import '../../data/package_repository.dart';
 import '../../models/app_user.dart';
 import '../../models/cargo_package.dart';
+import '../../models/package_details.dart';
 import '../../models/package_status.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/customer_packages_provider.dart';
@@ -64,7 +64,7 @@ class _Details extends StatelessWidget {
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: () => _edit(context, package.id),
+                  onPressed: () => _edit(context, package.trackCode),
                   icon: const Icon(Icons.edit_outlined),
                   label: const Text('Засах'),
                 ),
@@ -93,10 +93,17 @@ class _Details extends StatelessWidget {
     );
   }
 
-  Future<void> _edit(BuildContext context, int id) async {
+  /// Форм шинэ трак кодыг буцаана. Код өөрчлөгдсөн бол шинэ хаяг руу нь шилжинэ.
+  Future<void> _edit(BuildContext context, String trackCode) async {
     final detail = context.read<PackageDetailProvider>();
-    final saved = await context.push<bool>('/packages/$id/edit');
-    if (saved == true) await detail.load();
+    final router = GoRouter.of(context);
+    final saved = await context.push<String>('/packages/$trackCode/edit');
+    if (saved == null) return;
+    if (saved == trackCode) {
+      await detail.load();
+    } else {
+      router.pushReplacement('/packages/$saved');
+    }
   }
 
   /// Устгахын өмнө баталгаажуулна. await-ийн дараа context ашиглахгүйн тулд
@@ -128,7 +135,7 @@ class _Details extends StatelessWidget {
       ),
     );
     if (confirmed != true) return;
-    final error = await packages.delete(package.id);
+    final error = await packages.delete(package.trackCode);
     messenger.showSnackBar(SnackBar(content: Text(error ?? 'Ачаа устгагдлаа')));
     if (error == null) router.pop();
   }

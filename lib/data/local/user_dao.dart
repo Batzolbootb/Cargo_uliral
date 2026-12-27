@@ -1,8 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 
-import '../../core/app_exception.dart';
 import '../../models/app_user.dart';
-import '../../models/user_role.dart';
 
 /// users хүснэгт. Утгыг SQL мөрөнд залгахгүй, үргэлж `?` параметрээр дамжуулна.
 class UserDao {
@@ -10,41 +8,21 @@ class UserDao {
 
   final Database _db;
 
-  Future<AppUser?> findById(int id) async {
+  Future<AppUser?> findById(String id) async {
     final rows = await _db.query('users', where: 'id = ?', whereArgs: [id], limit: 1);
     return rows.isEmpty ? null : AppUser.fromMap(rows.first);
   }
 
-  /// Нэвтрэхэд хэрэгтэй хэрэглэгч ба hash. Утас бүртгэлгүй бол null.
-  Future<(AppUser, String)?> findWithHash(String phone) async {
-    final rows = await _db.query('users', where: 'phone = ?', whereArgs: [phone], limit: 1);
-    if (rows.isEmpty) return null;
-    return (AppUser.fromMap(rows.first), rows.first['password_hash']! as String);
-  }
+  Future<void> save(AppUser user) => saveUser(_db, user);
 
-  /// Утас давхардвал [PhoneTakenException]. Шалгалтыг phone-ийн UNIQUE хийнэ:
-  /// урьдчилж SELECT хийвэл хоёр бүртгэл зэрэг орох үед давхардал гарч болно.
-  Future<AppUser> insert({
-    required String name,
-    required String phone,
-    required String passwordHash,
-    required UserRole role,
-  }) async {
-    try {
-      final id = await _db.insert('users', {
-        'name': name,
-        'phone': phone,
-        'password_hash': passwordHash,
-        'role': role.name,
-      });
-      return AppUser(id: id, name: name, phone: phone, role: role);
-    } on DatabaseException catch (e) {
-      if (e.isUniqueConstraintError()) throw const PhoneTakenException();
-      rethrow;
-    }
-  }
+  /// Гарахад бүгдийг устгана: ачаа, түүх нь ON DELETE CASCADE-аар хамт устна.
+  Future<void> clear() => _db.delete('users');
 }
 
-class PhoneTakenException extends AppException {
-  const PhoneTakenException() : super('Энэ утсаар бүртгэл үүссэн байна');
+/// Байвал шинэчилнэ, үгүй бол нэмнэ. ConflictAlgorithm.replace нь мөрийг устгаад
+/// нэмдэг тул эзний ачаанууд CASCADE-аар алга болно — тиймээс ашиглахгүй.
+Future<void> saveUser(DatabaseExecutor db, AppUser user) async {
+  final values = {'name': user.name, 'phone': user.phone, 'role': user.role.name};
+  final updated = await db.update('users', values, where: 'id = ?', whereArgs: [user.id]);
+  if (updated == 0) await db.insert('users', {'id': user.id, ...values});
 }

@@ -56,7 +56,7 @@ GoRouter createRouter(AuthProvider auth) => GoRouter(
                     GoRoute(
                       path: 'edit',
                       builder: (context, state) =>
-                          PackageFormScreen(key: ValueKey(_idOf(state)), packageId: _idOf(state)),
+                          PackageFormScreen(key: ValueKey(_idOf(state)), trackCode: _idOf(state)),
                     ),
                   ],
                 ),
@@ -105,8 +105,8 @@ Widget _withDetail(AuthProvider auth, GoRouterState state, Widget screen) =>
 
 const _guestPaths = {'/login', '/register'};
 
-/// Тоо биш бол -1: тийм ачаа байхгүй тул дэлгэц «олдсонгүй» гэж харуулна.
-int _idOf(GoRouterState state) => int.tryParse(state.pathParameters['id'] ?? '') ?? -1;
+/// Ачааны id нь трак код.
+String _idOf(GoRouterState state) => state.pathParameters['id']!;
 
 String homeOf(AppUser? user) => switch (user) {
       null => '/login',

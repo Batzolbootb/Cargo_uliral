@@ -3,7 +3,6 @@ import 'package_status.dart';
 /// Нэг ачаа (эзний нэр, утастай хамт — packages JOIN users).
 class CargoPackage {
   const CargoPackage({
-    required this.id,
     required this.trackCode,
     required this.description,
     required this.ownerId,
@@ -16,10 +15,9 @@ class CargoPackage {
   });
 
   factory CargoPackage.fromMap(Map<String, Object?> map) => CargoPackage(
-        id: map['id']! as int,
         trackCode: map['track_code']! as String,
         description: map['description']! as String,
-        ownerId: map['owner_id']! as int,
+        ownerId: map['owner_id']! as String,
         ownerName: map['owner_name']! as String,
         ownerPhone: map['owner_phone']! as String,
         status: PackageStatus.values.byName(map['status']! as String),
@@ -28,10 +26,10 @@ class CargoPackage {
         createdAt: DateTime.fromMillisecondsSinceEpoch(map['created_at']! as int),
       );
 
-  final int id;
+  /// Системд давхардахгүй тул ачааны id болно.
   final String trackCode;
   final String description;
-  final int ownerId;
+  final String ownerId;
   final String ownerName;
   final String ownerPhone;
   final PackageStatus status;

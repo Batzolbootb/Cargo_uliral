@@ -29,22 +29,26 @@ class AdminPackagesProvider extends ChangeNotifier {
 
   Future<void> search(String query) {
     _query = query.trim();
-    return load();
+    return _show();
   }
 
   Future<void> filterBy(PackageStatus? status) {
     _status = status;
-    return load();
+    return _show();
   }
+
+  /// Серверээс шинэчилж уншина. Хайлт, шүүлт үүнийг дуудахгүй, SQLite-аас уншина.
+  Future<void> load() => _show(refresh: true);
 
   /// Хурдан бичихэд хэд хэдэн хайлт зэрэг явна. Зөвхөн хамгийн сүүлийнхийг авна:
   /// оройтож ирсэн хуучин хариу шинэ үр дүнг дарж бичихгүй.
-  Future<void> load() async {
+  Future<void> _show({bool refresh = false}) async {
     final request = ++_lastRequest;
     if (_state is Failed) _state = const Loading();
     _notify();
     LoadState<PackageOverview> result;
     try {
+      if (refresh) await _repository.refreshAll(_user);
       result = Loaded(await _repository.overview(_user, query: _query, status: _status));
     } catch (e) {
       result = Failed(messageOf(e));
@@ -55,11 +59,11 @@ class AdminPackagesProvider extends ChangeNotifier {
   }
 
   /// Амжилттай бол null, үгүй бол хэрэглэгчид харуулах алдааны мессеж.
-  Future<String?> recordWeight(int id, String weight) =>
-      _save(() => _repository.recordWeight(_user, id, weight));
+  Future<String?> recordWeight(String trackCode, String weight) =>
+      _save(() => _repository.recordWeight(_user, trackCode, weight));
 
-  Future<String?> changeStatus(int id, PackageStatus to) =>
-      _save(() => _repository.changeStatus(_user, id, to));
+  Future<String?> changeStatus(String trackCode, PackageStatus to) =>
+      _save(() => _repository.changeStatus(_user, trackCode, to));
 
   Future<String?> _save(Future<void> Function() action) async {
     _isSaving = true;

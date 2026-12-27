@@ -5,8 +5,8 @@ import '../../core/formatters.dart';
 import '../../core/pricing.dart';
 import '../../core/status_rules.dart';
 import '../../core/validators.dart';
-import '../../data/package_repository.dart';
 import '../../models/cargo_package.dart';
+import '../../models/package_details.dart';
 import '../../models/package_status.dart';
 import '../../providers/admin_packages_provider.dart';
 import '../../providers/load_state.dart';
@@ -100,7 +100,7 @@ class _WeightFormState extends State<_WeightForm> {
     if (packages.isSaving || !_formKey.currentState!.validate()) return;
     final detail = context.read<PackageDetailProvider>();
     final messenger = ScaffoldMessenger.of(context);
-    final error = await packages.recordWeight(widget.package.id, _weight.text);
+    final error = await packages.recordWeight(widget.package.trackCode, _weight.text);
     _showMessage(messenger, error ?? 'Жин бүртгэгдлээ');
     await detail.load();
   }
@@ -208,7 +208,7 @@ class _NextStatusButton extends StatelessWidget {
       ),
     );
     if (confirmed != true) return;
-    final error = await packages.changeStatus(package.id, next);
+    final error = await packages.changeStatus(package.trackCode, next);
     _showMessage(messenger, error ?? 'Төлөв: ${next.label}');
     // Алдаа гарсан ч дахин уншина: өөр газраас төлөв солигдсон байж болно.
     await detail.load();

@@ -37,16 +37,19 @@ class CustomerPackagesProvider extends ChangeNotifier {
     _notify();
   }
 
-  Future<CargoPackage> findForEdit(int id) => _repository.getForEdit(_user, id);
+  Future<CargoPackage> findForEdit(String trackCode) =>
+      _repository.getForEdit(_user, trackCode);
 
   /// Амжилттай бол null, үгүй бол хэрэглэгчид харуулах алдааны мессеж.
   Future<String?> add(String trackCode, String description) =>
       _save(() => _repository.add(_user, trackCode: trackCode, description: description));
 
-  Future<String?> edit(int id, String trackCode, String description) =>
-      _save(() => _repository.edit(_user, id, trackCode: trackCode, description: description));
+  Future<String?> edit(String oldTrackCode, String trackCode, String description) =>
+      _save(() => _repository.edit(_user, oldTrackCode,
+          trackCode: trackCode, description: description));
 
-  Future<String?> delete(int id) => _save(() => _repository.delete(_user, id));
+  Future<String?> delete(String trackCode) =>
+      _save(() => _repository.delete(_user, trackCode));
 
   /// Хадгалж байх үед товч идэвхгүй (давхар дарагдахгүй). Амжилттай бол жагсаалтыг шинэчилнэ.
   Future<String?> _save(Future<void> Function() action) async {

@@ -5,44 +5,55 @@ import '../core/status_rules.dart';
 import '../core/validators.dart';
 import '../models/app_user.dart';
 import '../models/cargo_package.dart';
+import '../models/package_details.dart';
 import '../models/package_status.dart';
-import '../models/status_entry.dart';
 import 'local/package_dao.dart';
-
-/// Дэлгэрэнгүй дэлгэцэд: ачаа ба төлөвийн түүх.
-typedef PackageDetails = ({CargoPackage package, List<StatusEntry> history});
+import 'remote/package_remote.dart';
+import 'remote/remote_errors.dart';
 
 /// Админы нүүрт: шүүсэн жагсаалт ба төлөв тус бүрийн нийт тоо.
 typedef PackageOverview = ({List<CargoPackage> packages, Map<PackageStatus, int> counts});
 
-/// Ачааны үйлдлүүд. Эрх, дүрмийг дэлгэцээс үл хамааран ЭНД заавал шалгана:
-/// товч нуугдсан ч хаягаар шууд орсон хүн өөр хүний ачааг хөндөж чадахгүй.
+/// Ачааны үйлдлүүд. Firestore нь үндсэн эх сурвалж, SQLite нь утсан дээрх хуулбар:
+///
+///   унших   сервер → SQLite → дэлгэц; интернэтгүй бол SQLite-д байгаагаар
+///   бичих   зөвхөн сервер рүү; интернэтгүй бол алдаа
+///
+/// Эрх, дүрмийг дэлгэцээс үл хамааран ЭНД заавал шалгана. Сервер талд Security
+/// Rules давхар шалгана.
 class PackageRepository {
-  /// Тестэд [now]-д тогтмол цаг өгнө.
-  PackageRepository(this._dao, {DateTime Function()? now}) : _now = now ?? DateTime.now;
+  PackageRepository(this._remote, this._dao);
 
+  final PackageRemote _remote;
   final PackageDao _dao;
-  final DateTime Function() _now;
 
-  Future<List<CargoPackage>> myPackages(AppUser user) => _dao.byOwner(user.id);
-
-  /// Өөр хүний ачаанд «эрхгүй» биш «олдсонгүй» гэнэ: байгаа эсэхийг нь задруулахгүй.
-  Future<CargoPackage> get(AppUser user, int id) async {
-    final package = await _dao.byId(id);
-    if (package == null || !canViewPackage(user, package)) {
-      throw const AppException('Ачаа олдсонгүй');
-    }
-    return package;
+  Future<List<CargoPackage>> myPackages(AppUser user) async {
+    await _refresh(ownerId: user.id);
+    return _dao.byOwner(user.id);
   }
 
-  Future<PackageDetails> details(AppUser user, int id) async {
-    final package = await get(user, id);
-    return (package: package, history: await _dao.historyOf(id));
+  /// Өөр хүний ачаанд «эрхгүй» биш «олдсонгүй» гэнэ: байгаа эсэхийг нь задруулахгүй.
+  Future<PackageDetails> details(AppUser user, String trackCode) async {
+    PackageDetails? details;
+    try {
+      details = await _remote.fetch(trackCode);
+      if (details == null) {
+        await _dao.remove(trackCode);
+      } else {
+        await _dao.save(details);
+      }
+    } on OfflineException {
+      details = await _dao.find(trackCode);
+    }
+    if (details == null || !canViewPackage(user, details.package)) {
+      throw const AppException('Ачаа олдсонгүй');
+    }
+    return details;
   }
 
   /// Засах формд: эзэн нь биш эсвэл «Бүртгүүлсэн»-ээс гарсан бол алдаа.
-  Future<CargoPackage> getForEdit(AppUser user, int id) async {
-    final package = await get(user, id);
+  Future<CargoPackage> getForEdit(AppUser user, String trackCode) async {
+    final package = (await details(user, trackCode)).package;
     if (!canModifyPackage(user, package)) {
       throw AppException(
           'Зөвхөн «${PackageStatus.registered.label}» төлөвтэй ачааг засах, устгах боломжтой');
@@ -53,37 +64,38 @@ class PackageRepository {
   Future<void> add(AppUser user, {required String trackCode, required String description}) async {
     if (!canAddPackage(user)) throw const _ForbiddenException();
     final input = _validated(trackCode, description);
-    await _dao.insert(
-      ownerId: user.id,
-      trackCode: input.trackCode,
-      description: input.description,
-      at: _now(),
-    );
+    await _remote.create(user, trackCode: input.trackCode, description: input.description);
   }
 
   Future<void> edit(
     AppUser user,
-    int id, {
+    String oldTrackCode, {
     required String trackCode,
     required String description,
   }) async {
-    await getForEdit(user, id);
+    await getForEdit(user, oldTrackCode);
     final input = _validated(trackCode, description);
-    await _dao.updateInfo(
-      id,
+    await _remote.edit(
+      user,
+      oldTrackCode,
       trackCode: input.trackCode,
       description: input.description,
-      at: _now(),
     );
   }
 
-  Future<void> delete(AppUser user, int id) async {
-    await getForEdit(user, id);
-    await _dao.delete(id);
+  Future<void> delete(AppUser user, String trackCode) async {
+    await getForEdit(user, trackCode);
+    await _remote.delete(trackCode);
   }
 
-  /// Админ: бүх ачаа. [query]-г трак код, эзний утаснаас хайна. Тоо нь хайлт,
-  /// шүүлтээс хамаарахгүй — системд нийт хэдэн ачаа байгааг харуулна.
+  /// Админ: бүх ачааг серверээс SQLite руу татна.
+  Future<void> refreshAll(AppUser user) async {
+    if (!canManagePackages(user)) throw const _ForbiddenException();
+    await _refresh();
+  }
+
+  /// Админ: SQLite-аас [query]-г трак код, эзний утаснаас хайна — үсэг бүрд сервер
+  /// рүү хандахгүй. Тоо нь хайлт, шүүлтээс хамаарахгүй, нийт хэдэн ачаа байгааг харуулна.
   Future<PackageOverview> overview(
     AppUser user, {
     String query = '',
@@ -97,23 +109,32 @@ class PackageRepository {
   }
 
   /// Админ: жин (кг, формд бичсэнээр нь) бүртгэнэ. Үнийг гаднаас авахгүй, энд бодно.
-  Future<void> recordWeight(AppUser user, int id, String weight) async {
+  Future<void> recordWeight(AppUser user, String trackCode, String weight) async {
     if (!canManagePackages(user)) throw const _ForbiddenException();
-    final package = await get(user, id);
+    final package = (await details(user, trackCode)).package;
     final error = weighingError(package.status) ?? validateWeight(weight);
     if (error != null) throw AppException(error);
     final grams = parseWeightGrams(weight)!;
-    await _dao.updateWeight(id, weightGrams: grams, price: calculatePrice(grams), at: _now());
+    await _remote.setWeight(trackCode, weightGrams: grams, price: calculatePrice(grams));
   }
 
   /// Админ: төлөвийг [to] руу шилжүүлнэ. Нэг алхмаас өөр бол transitionError-ийн алдаа.
-  Future<void> changeStatus(AppUser user, int id, PackageStatus to) async {
+  Future<void> changeStatus(AppUser user, String trackCode, PackageStatus to) async {
     if (!canManagePackages(user)) throw const _ForbiddenException();
-    final package = await get(user, id);
+    final package = (await details(user, trackCode)).package;
     final error =
         transitionError(from: package.status, to: to, weightGrams: package.weightGrams);
     if (error != null) throw AppException(error);
-    await _dao.updateStatus(id, from: package.status, to: to, at: _now());
+    await _remote.setStatus(trackCode, from: package.status, to: to);
+  }
+
+  /// Интернэтгүй бол өмнөх хуулбар хэвээр үлдэнэ.
+  Future<void> _refresh({String? ownerId}) async {
+    try {
+      await _dao.replaceAll(await _remote.fetchAll(ownerId: ownerId));
+    } on OfflineException {
+      return;
+    }
   }
 
   /// Формын validator-ыг дахин ажиллуулна: UI-г тойрсон дуудлага ч буруу утга
