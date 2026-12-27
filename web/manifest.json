@@ -1,11 +1,11 @@
 {
-    "name": "kargo",
-    "short_name": "kargo",
+    "name": "Карго",
+    "short_name": "Карго",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Гадаадаас ирэх ачааг бүртгэж, явцыг хянах апп",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
